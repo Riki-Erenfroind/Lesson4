@@ -1,0 +1,61 @@
+--- קובץ ---
+שם הקובץ: sync_task.js
+סוג (סיומת): .js
+תאריך עדכון: Tue May 19 2026 22:47:48 GMT+0300 (שעון ישראל (קיץ))
+תוכן הקובץ:
+const fs = require('fs');
+const path = require('path');
+
+const OUTPUT_FILE = 'output.txt';
+const CURRENT_DIR = './';
+
+try {
+    // 1. קריאת רשימת הקבצים בתיקייה הנוכחית
+    const files = fs.readdirSync(CURRENT_DIR);
+    
+    // משתנה שיאגור את כל הטקסט שאנחנו רוצים לכתוב לקובץ בסוף
+    let resultText = '';
+
+    files.forEach(file => {
+        // א. תנאי שמדלג על קובץ הפלט עצמו כדי למנוע לולאה אינסופית
+        if (file === OUTPUT_FILE) {
+            return; 
+        }
+
+        const fullPath = path.join(CURRENT_DIR, file);
+
+        try {
+            // ב. שליפת סטטוס הקובץ (מכיל תאריכים והאם זו תיקייה)
+            const stats = fs.statSync(fullPath);
+            
+            // ג. שליפת סיומת הקובץ
+            const ext = path.extname(file);
+            
+            const updatedTime = stats.mtime; // תאריך שינוי אחרון
+
+            // ד. בדיקה האם מדובר בקובץ רגיל
+            if (stats.isFile()) {
+                // ה. קריאת תוכן הקובץ באופן סינכרוני
+                const content = fs.readFileSync(fullPath, 'utf-8');
+
+                // ו. חיבור הנתונים לתוך מחרוזת הטקסט הגדולה שלנו
+                resultText += `--- קובץ ---\n`;
+                resultText += `שם הקובץ: ${file}\n`;
+                resultText += `סוג (סיומת): ${ext || 'אין סיומת'}\n`;
+                resultText += `תאריך עדכון: ${updatedTime}\n`;
+                resultText += `תוכן הקובץ:\n${content}\n\n`;
+            }
+            
+        } catch (err) {
+            console.error(`שגיאה בעיבוד הקובץ ${file}:`, err.message);
+        }
+    });
+
+    // ז. מחוץ ללולאה - כתיבת כל הטקסט שצברנו לקובץ הפלט החדש
+    fs.writeFileSync(OUTPUT_FILE, resultText, 'utf-8');
+    console.log(`המידע נכתב בהצלחה לקובץ ${OUTPUT_FILE}`);
+
+} catch (error) {
+    console.error("שגיאה כללית בקריאת התיקייה:", error.message);
+}
+
