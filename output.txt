@@ -1,8 +1,150 @@
---- קובץ ---
-שם הקובץ: sync_task.js
-סוג (סיומת): .js
-תאריך עדכון: Tue May 19 2026 22:47:48 GMT+0300 (שעון ישראל (קיץ))
-תוכן הקובץ:
+--- תיקייה אסינכרונית ---
+שם התיקייה: .git
+תאריך עדכון: Tue May 19 2026 23:08:21 GMT+0300 (שעון ישראל (קיץ))
+קבצים בתוכה: COMMIT_EDITMSG, config, description, HEAD, hooks, index, info, logs, objects, refs
+
+--- קובץ אסינכרוני ---
+שם: async_task.js
+סוג: .js
+תאריך עדכון: Tue May 19 2026 23:11:10 GMT+0300 (שעון ישראל (קיץ))
+תוכן:
+const fs = require('fs');
+const path = require('path');
+
+const OUTPUT_FILE = 'output.txt';
+const CURRENT_DIR = './';
+
+// 1. קריאת התיקייה הראשית באופן אסינכרוני
+fs.readdir(CURRENT_DIR, (err, files) => {
+    if (err) {
+        console.error("שגיאה בקריאת התיקייה:", err.message);
+        return;
+    }
+
+    // סינון קובץ הפלט מראש כדי שלא נקרא ונכתוב אליו
+    const filteredFiles = files.filter(file => file !== OUTPUT_FILE);
+    
+    // אם התיקייה ריקה, נכתוב קובץ ריק ונסיים
+    if (filteredFiles.length === 0) {
+        fs.writeFile(OUTPUT_FILE, 'התיקייה ריקה.', 'utf-8', () => {});
+        return;
+    }
+
+    let resultText = '';
+    let completedCount = 0; // מונה שיעזור לנו לדעת מתי כולם סיימו
+
+    // עוברים על כל קובץ ברשימה המסוננת
+    filteredFiles.forEach(file => {
+        const fullPath = path.join(CURRENT_DIR, file);
+
+        // 2. קבלת סטטוס הקובץ באופן אסינכרוני (בדיקה אם זה קובץ או תיקייה)
+        fs.stat(fullPath, (err, stats) => {
+            if (err) {
+                console.error(`שגיאה בקבלת סטטוס עבור ${file}:`, err.message);
+                checkCompletion(); // גם בשגיאה חייבים לקדם את המונה כדי לא להיתקע
+                return;
+            }
+
+            const ext = path.extname(file);
+            const updatedTime = stats.mtime; // תאריך עדכון
+
+            if (stats.isFile()) {
+                // 3. קריאת תוכן הקובץ באופן אסינכרוני
+                fs.readFile(fullPath, 'utf-8', (err, content) => {
+                    if (!err) {
+                        resultText += `--- קובץ אסינכרוני ---\n`;
+                        resultText += `שם: ${file}\n`;
+                        resultText += `סוג: ${ext || 'אין סיומת'}\n`;
+                        resultText += `תאריך עדכון: ${updatedTime}\n`;
+                        resultText += `תוכן:\n${content}\n\n`;
+                    }
+                    checkCompletion(); // הקובץ סיים את כל התהליך שלו
+                });
+            } 
+            else if (stats.isDirectory()) {
+                // אתגר: קריאת קבצים בתוך תת-תיקייה באופן אסינכרוני
+                fs.readdir(fullPath, (err, subFiles) => {
+                    if (!err) {
+                        resultText += `--- תיקייה אסינכרונית ---\n`;
+                        resultText += `שם התיקייה: ${file}\n`;
+                        resultText += `תאריך עדכון: ${updatedTime}\n`;
+                        resultText += `קבצים בתוכה: ${subFiles.join(', ') || 'תיקייה ריקה'}\n\n`;
+                    }
+                    checkCompletion(); // התיקייה סיימה את כל התהליך שלה
+                });
+            } else {
+                // אם זה לא קובץ ולא תיקייה (למשל נתיב מיוחד אחר)
+                checkCompletion();
+            }
+        });
+    });
+
+    // פונקציית עזר שרצה בכל פעם שקובץ כלשהו מסיים את העיבוד שלו
+    function checkCompletion() {
+        completedCount++;
+        // רק כשכמות הקבצים שסיימו שווה בדיוק לכמות הקבצים הכוללת - נכתוב את הקובץ!
+        if (completedCount === filteredFiles.length) {
+            // 4. כתיבה אסינכרונית של קובץ הפלט הסופי
+            fs.writeFile(OUTPUT_FILE, resultText, 'utf-8', (err) => {
+                if (err) {
+                    console.error("שגיאה בכתיבת קובץ הפלט:", err.message);
+                } else {
+                    console.log(`המידע האסינכרוני נכתב בהצלחה לקובץ ${OUTPUT_FILE}`);
+                }
+            });
+        }
+    }
+});
+
+--- קובץ אסינכרוני ---
+שם: sync_delete.js
+סוג: .js
+תאריך עדכון: Tue May 19 2026 23:06:15 GMT+0300 (שעון ישראל (קיץ))
+תוכן:
+const fs = require('fs');
+const readline = require('readline');
+
+// הקמת ממשק לקריאת נתונים מחלון הטרמינל (CMD)
+const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout
+});
+
+// פתיחת שאלה לקבלת נתיב מהמשתמש
+rl.question('Please enter a file or folder path to delete: ', (targetPath) => {
+    // סגירת ממשק הקלט מיד עם קבלת התשובה
+    rl.close();
+
+    // 1. בדיקה סינכרונית האם הנתיב שהמשתמש הזן בכלל קיים במערכת
+    if (!fs.existsSync(targetPath)) {
+        console.log('Error: The path does not exist.');
+        return;
+    }
+
+    try {
+        // 2. שליפת פרטי הנתיב כדי לדעת האם מדובר בקובץ או בתיקייה
+        const stats = fs.statSync(targetPath);
+
+        if (stats.isFile()) {
+            // מחיקת קובץ בודד במערכת
+            fs.unlinkSync(targetPath);
+            console.log(`The file "${targetPath}" has been deleted successfully.`);
+        } 
+        else if (stats.isDirectory()) {
+            // מחיקת תיקייה שלמה
+            fs.rmSync(targetPath, { recursive: true, force: true });
+            console.log(`The folder "${targetPath}" and its contents have been deleted.`);
+        }
+    } catch (err) {
+        console.error('An error occurred during deletion:', err.message);
+    }
+});
+
+--- קובץ אסינכרוני ---
+שם: sync_task.js
+סוג: .js
+תאריך עדכון: Tue May 19 2026 22:55:57 GMT+0300 (שעון ישראל (קיץ))
+תוכן:
 const fs = require('fs');
 const path = require('path');
 
@@ -10,50 +152,53 @@ const OUTPUT_FILE = 'output.txt';
 const CURRENT_DIR = './';
 
 try {
-    // 1. קריאת רשימת הקבצים בתיקייה הנוכחית
+    // 1. קריאת רשימת הקבצים והתיקיות בנתיב הנוכחי
     const files = fs.readdirSync(CURRENT_DIR);
-    
-    // משתנה שיאגור את כל הטקסט שאנחנו רוצים לכתוב לקובץ בסוף
     let resultText = '';
 
     files.forEach(file => {
-        // א. תנאי שמדלג על קובץ הפלט עצמו כדי למנוע לולאה אינסופית
+        // מדלג על קובץ הפלט עצמו כדי למנוע קריאה וכתיבה בלולאה אינסופית
         if (file === OUTPUT_FILE) {
-            return; 
+            return;
         }
 
         const fullPath = path.join(CURRENT_DIR, file);
 
         try {
-            // ב. שליפת סטטוס הקובץ (מכיל תאריכים והאם זו תיקייה)
+            // 2. שליפת מידע וסטטוס על הנתיב
             const stats = fs.statSync(fullPath);
-            
-            // ג. שליפת סיומת הקובץ
             const ext = path.extname(file);
-            
             const updatedTime = stats.mtime; // תאריך שינוי אחרון
 
-            // ד. בדיקה האם מדובר בקובץ רגיל
+            // בדיקה האם מדובר בקובץ רגיל
             if (stats.isFile()) {
-                // ה. קריאת תוכן הקובץ באופן סינכרוני
                 const content = fs.readFileSync(fullPath, 'utf-8');
-
-                // ו. חיבור הנתונים לתוך מחרוזת הטקסט הגדולה שלנו
+                
                 resultText += `--- קובץ ---\n`;
-                resultText += `שם הקובץ: ${file}\n`;
-                resultText += `סוג (סיומת): ${ext || 'אין סיומת'}\n`;
+                resultText += `שם: ${file}\n`;
+                resultText += `סוג: ${ext || 'אין סיומת'}\n`;
                 resultText += `תאריך עדכון: ${updatedTime}\n`;
-                resultText += `תוכן הקובץ:\n${content}\n\n`;
+                resultText += `תוכן:\n${content}\n\n`;
+
+            // בדיקה האם מדובר בתיקייה (האתגר)
+            } else if (stats.isDirectory()) {
+                // קריאת הקבצים שנמצאים בתוך תת-התיקייה הזו
+                const subFiles = fs.readdirSync(fullPath);
+                
+                resultText += `--- תיקייה ---\n`;
+                resultText += `שם התיקייה: ${file}\n`;
+                resultText += `תאריך עדכון: ${updatedTime}\n`;
+                resultText += `קבצים בתוך התיקייה: ${subFiles.join(', ') || 'תיקייה ריקה'}\n\n`;
             }
             
         } catch (err) {
-            console.error(`שגיאה בעיבוד הקובץ ${file}:`, err.message);
+            console.error(`שגיאה בעיבוד ${file}:`, err.message);
         }
     });
 
-    // ז. מחוץ ללולאה - כתיבת כל הטקסט שצברנו לקובץ הפלט החדש
+    // 3. כתיבת כל הנתונים שנאספו לקובץ הפלט
     fs.writeFileSync(OUTPUT_FILE, resultText, 'utf-8');
-    console.log(`המידע נכתב בהצלחה לקובץ ${OUTPUT_FILE}`);
+    console.log(`המידע המעודכן נכתב בהצלחה ל-${OUTPUT_FILE}`);
 
 } catch (error) {
     console.error("שגיאה כללית בקריאת התיקייה:", error.message);
